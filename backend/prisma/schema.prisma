@@ -1,0 +1,292 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// 用户角色枚举
+enum UserRole {
+  USER      // 普通用户
+  VIP       // VIP用户
+  MODERATOR // 版主
+  ADMIN     // 管理员
+}
+
+// 宠物类型枚举
+enum PetType {
+  DOG
+  CAT
+  BIRD
+  FISH
+  RABBIT
+  HAMSTER
+  REPTILE
+  OTHER
+}
+
+// 宠物性别枚举
+enum PetGender {
+  MALE
+  FEMALE
+  UNKNOWN
+}
+
+// 礼物类型枚举
+enum GiftType {
+  COMMON    // 普通礼物
+  RARE      // 稀有礼物
+  LEGENDARY // 传说礼物
+  SPECIAL   // 特殊礼物
+}
+
+// 用户模型
+model User {
+  id        Int      @id @default(autoincrement())
+  username  String   @unique
+  email     String   @unique
+  password  String
+  nickname  String?
+  avatar    String?
+  bio       String?
+  role      UserRole @default(USER)
+  coins     Int      @default(100)  // 虚拟货币
+  level     Int      @default(1)
+  exp       Int      @default(0)
+  
+  // 社交统计
+  followersCount Int @default(0)
+  followingCount Int @default(0)
+  likesReceived  Int @default(0)
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // 关联
+  pets        Pet[]
+  posts       Post[]
+  giftsOwned  UserGift[]
+  giftsSent   GiftHistory[] @relation("SentGifts")
+  giftsReceived GiftHistory[] @relation("ReceivedGifts")
+  followers   Follow[] @relation("Followers")
+  following   Follow[] @relation("Following")
+  likes       Like[]
+  comments    Comment[]
+  messagesSent     Message[] @relation("SentMessages")
+  messagesReceived Message[] @relation("ReceivedMessages")
+
+  @@map("users")
+}
+
+// 宠物模型
+model Pet {
+  id          Int       @id @default(autoincrement())
+  name        String
+  type        PetType
+  breed       String?
+  gender      PetGender @default(UNKNOWN)
+  birthday    DateTime?
+  avatar      String?
+  description String?
+  isPublic    Boolean   @default(true)
+  
+  // 统计
+  likesCount    Int @default(0)
+  commentsCount Int @default(0)
+  giftsReceived Int @default(0)
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // 外键
+  ownerId Int
+  owner   User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  // 关联
+  images   PetImage[]
+  posts    Post[]
+  comments Comment[]
+  gifts    GiftHistory[]
+
+  @@map("pets")
+}
+
+// 宠物图片模型
+model PetImage {
+  id        Int      @id @default(autoincrement())
+  url       String
+  caption   String?
+  isAvatar  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  petId Int
+  pet   Pet @relation(fields: [petId], references: [id], onDelete: Cascade)
+
+  @@map("pet_images")
+}
+
+// 帖子/动态模型
+model Post {
+  id          Int    @id @default(autoincrement())
+  content     String
+  images      String? // JSON array of image URLs
+  
+  // 统计
+  likesCount    Int @default(0)
+  commentsCount Int @default(0)
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // 外键
+  authorId Int
+  author   User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  petId    Int?
+  pet      Pet? @relation(fields: [petId], references: [id], onDelete: SetNull)
+
+  // 关联
+  likes    Like[]
+  comments Comment[]
+
+  @@map("posts")
+}
+
+// 礼物模型
+model Gift {
+  id          Int      @id @default(autoincrement())
+  name        String
+  description String?
+  icon        String
+  price       Int      // 价格（虚拟货币）
+  type        GiftType @default(COMMON)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  // 关联
+  userGifts UserGift[]
+  histories GiftHistory[]
+
+  @@map("gifts")
+}
+
+// 用户礼物库存（购买的礼物）
+model UserGift {
+  id     Int @id @default(autoincrement())
+  amount Int @default(1) // 数量
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  giftId Int
+  gift   Gift @relation(fields: [giftId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, giftId])
+  @@map("user_gifts")
+}
+
+// 礼物赠送历史
+model GiftHistory {
+  id      Int    @id @default(autoincrement())
+  message String? // 附言
+
+  senderId   Int
+  sender     User @relation("SentGifts", fields: [senderId], references: [id], onDelete: Cascade)
+  receiverId Int
+  receiver   User @relation("ReceivedGifts", fields: [receiverId], references: [id], onDelete: Cascade)
+  giftId     Int
+  gift       Gift @relation(fields: [giftId], references: [id], onDelete: Cascade)
+  petId      Int?
+  pet        Pet? @relation(fields: [petId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@map("gift_histories")
+}
+
+// 关注关系模型
+model Follow {
+  id Int @id @default(autoincrement())
+
+  followerId Int
+  follower   User @relation("Following", fields: [followerId], references: [id], onDelete: Cascade)
+  followingId Int
+  following   User @relation("Followers", fields: [followingId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([followerId, followingId])
+  @@map("follows")
+}
+
+// 点赞模型
+model Like {
+  id Int @id @default(autoincrement())
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  postId Int?
+  post   Post? @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, postId])
+  @@map("likes")
+}
+
+// 评论模型
+model Comment {
+  id      Int    @id @default(autoincrement())
+  content String
+
+  authorId Int
+  author   User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  postId   Int?
+  post     Post? @relation(fields: [postId], references: [id], onDelete: Cascade)
+  petId    Int?
+  pet      Pet? @relation(fields: [petId], references: [id], onDelete: Cascade)
+  parentId Int?
+  parent   Comment? @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  replies Comment[] @relation("CommentReplies")
+
+  @@map("comments")
+}
+
+// 私信模型
+model Message {
+  id      Int     @id @default(autoincrement())
+  content String
+  isRead  Boolean @default(false)
+
+  senderId   Int
+  sender     User @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receiverId Int
+  receiver   User @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@map("messages")
+}
+
+// 通知模型
+model Notification {
+  id      Int    @id @default(autoincrement())
+  type    String // follow, like, comment, gift, system
+  title   String
+  content String
+  data    String? // JSON string for additional data
+  isRead  Boolean @default(false)
+  
+  userId Int
+  
+  createdAt DateTime @default(now())
+
+  @@map("notifications")
+}
